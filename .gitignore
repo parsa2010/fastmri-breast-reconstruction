@@ -1,0 +1,30 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.env
+
+# Large checkpoint — distributed via GitHub Release
+checkpoints/pkt_small_mse_kl/
+
+# 8x undersampling checkpoints (not part of this release)
+checkpoints/*_8x/
+
+# Raw data — download from fastmri.med.nyu.edu
+fastMRI_breast_IDS_001_010/
+fastMRI_breast_IDS_011_020.tar.gz
+data/
+
+# Generated outputs
+figures/
+results/
+uncertainty_maps/
+*.npz
+*.npy
+
+# Archives
+*.tar.gz
+*.zip
+
+# Projection cache written by dataset.py during training
+projection_cache/
