@@ -1,0 +1,12 @@
+# Tested versions. For a CUDA build of PyTorch, install torch from
+# https://pytorch.org/get-started/locally/ before running pip install -r requirements.txt
+torch==2.2.*
+numpy==1.26.*
+scipy==1.12.*
+h5py==3.10.*
+sigpy==0.1.26
+scikit-image==0.22.*
+matplotlib==3.8.*
+
+# Training on Modal cloud GPUs only (modal_app.py); not needed for evaluation
+modal

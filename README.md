@@ -2,6 +2,31 @@
 
 Comparative study of discriminative vs. generative deep learning models for accelerated radial breast MRI reconstruction, operating in the projection (Radon) domain. Given 72 acquired golden-angle radial spokes (4× undersampling), each model predicts the remaining 216 spokes to complete a full 288-spoke acquisition.
 
+**Highlights**
+
+- Four models with a shared I/O interface: a projection-domain transformer (PKT, ~52M params), a 1D U-Net, a conditional VAE and a conditional GAN
+- Per-pixel uncertainty maps and calibration curves from the CVAE, for flagging regions that need radiologist review
+- Full NUFFT reconstruction pipeline with NMSE / PSNR / SSIM evaluation against zero-filled and iterative compressed-sensing baselines
+- Cloud GPU training on [Modal](https://modal.com) with mixed precision, early stopping, resumable checkpoints and noise augmentation
+- Patient-level train/val splits, so both scans of a patient never straddle the split
+
+## Quick Start
+
+```bash
+pip install -r requirements.txt
+
+# 1. Download fastMRI_breast_006_1.h5 from https://fastmri.med.nyu.edu/ (free, registration required)
+#    and place it in data/
+# 2. Download the PKT checkpoint from the v1.0 release:
+#    https://github.com/parsa2010/fastmri-breast-reconstruction/releases/tag/v1.0
+#    and save it as checkpoints/pkt_small_mse_kl/epoch_0075.pt
+# 3. Evaluate all four models
+python run_eval.py \
+    --checkpoints unet:checkpoints/unet_mse/epoch_0075.pt cvae:checkpoints/cvae_mse_kl/epoch_0075.pt \
+                  pkt_small:checkpoints/pkt_small_mse_kl/epoch_0075.pt cgan:checkpoints/cgan_proj/epoch_0075.pt \
+    --data-dir data --n-files 1 --n-partitions 9
+```
+
 ---
 
 ## Included Files
@@ -21,24 +46,26 @@ Comparative study of discriminative vs. generative deep learning models for acce
 | `train.py` | No | Training loop (AMP, early stopping, checkpointing) |
 | `modal_app.py` | No | Modal cloud GPU orchestration for training |
 
-### Data (provided)
+### Data (download separately)
 
 ```
 data/
     fastMRI_breast_006_1.h5   # patient 006, segment 1 (pre-contrast) — ~4.2 GB
 ```
 
-This single file contains 83 axial partitions across 16 coils. All evaluation commands below draw 9 evenly-spaced partitions from it, giving 9 samples per model — sufficient to reproduce the reported metrics and uncertainty figures.
+The fastMRI data-sharing agreement does not allow redistribution, so the file is not in this repository. Download it from the [fastMRI portal](https://fastmri.med.nyu.edu/) and place it in `data/`. It contains 83 axial partitions across 16 coils. All evaluation commands below draw 9 evenly-spaced partitions from it, giving 9 samples per model — sufficient to reproduce the reported metrics and uncertainty figures.
 
-### Checkpoints (provided — 4× undersampling, epoch 75)
+### Checkpoints (4× undersampling, epoch 75)
 
 ```
 checkpoints/
     unet_mse/epoch_0075.pt          # Discriminative U-Net baseline (~2.7M params, ~31 MB)
     cvae_mse_kl/epoch_0075.pt       # Conditional VAE — generative, produces uncertainty maps (~1M params, ~11 MB)
-    pkt_small_mse_kl/epoch_0075.pt  # Projection-domain Transformer (~52M params, ~608 MB)
+    pkt_small_mse_kl/epoch_0075.pt  # Projection-domain Transformer (~52M params, ~608 MB) — from the v1.0 release
     cgan_proj/epoch_0075.pt         # Conditional GAN with U-Net generator (~2.7M params, ~34 MB)
 ```
+
+The U-Net, CVAE and cGAN checkpoints are in the repository. The PKT checkpoint is too large for git: download `pkt_small_mse_kl_epoch_0075.pt` from the [v1.0 release](https://github.com/parsa2010/fastmri-breast-reconstruction/releases/tag/v1.0) and save it as `checkpoints/pkt_small_mse_kl/epoch_0075.pt`.
 
 ---
 
@@ -61,6 +88,9 @@ The full public dataset contains 275 cases (70 malignant, 158 benign, 47 no-lesi
 ### Complete File List
 
 Files follow the naming convention `fastMRI_breast_{ID:03d}_{seg}.h5`, where `{ID}` is a three-digit zero-padded patient number and `{seg}` is `1` (pre-contrast) or `2` (post-contrast). Both segments of the same patient must always be in the same train/val split (enforced by `data_utils.py`) to prevent data leakage.
+
+<details>
+<summary>Full list of the 40 files in batches 1–2</summary>
 
 **Batch 1 — IDs 001–010** (20 files)
 
@@ -112,6 +142,8 @@ Files follow the naming convention `fastMRI_breast_{ID:03d}_{seg}.h5`, where `{I
 | `fastMRI_breast_020_1.h5` | 020 | 1 — pre-contrast |
 | `fastMRI_breast_020_2.h5` | 020 | 2 — post-contrast |
 
+</details>
+
 ### HDF5 Contents
 
 Each file contains two datasets:
@@ -161,9 +193,10 @@ This project uses only `kspace`. The `temptv` field contains the vendor-provided
 No compilation step is required — this is a pure Python project.
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
-pip install numpy h5py sigpy scikit-image matplotlib scipy
+pip install -r requirements.txt
 ```
+
+For a CUDA build of PyTorch, install it first from the [PyTorch index](https://pytorch.org/get-started/locally/) (e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu118`), then run the line above.
 
 > **SigPy note**: `sigpy` provides the Non-Uniform FFT (NUFFT) used for image reconstruction. If the pip install fails, try `pip install sigpy --no-build-isolation` or install from source at [github.com/mikgroup/sigpy](https://github.com/mikgroup/sigpy).
 
@@ -173,7 +206,7 @@ Tested with: `torch==2.2`, `numpy==1.26`, `sigpy==0.1.26`, `scikit-image==0.22`,
 
 ## Reproducing Results
 
-All commands assume you are running from the project root (the directory containing this README). The single provided HDF5 file lives at `data/fastMRI_breast_006_1.h5`. Its 83 partitions are sufficient to reproduce all metrics and uncertainty figures.
+All commands assume you are running from the project root (the directory containing this README). The single HDF5 file you downloaded lives at `data/fastMRI_breast_006_1.h5`. Its 83 partitions are sufficient to reproduce all metrics and uncertainty figures.
 
 ### 1. Reconstruction Metrics (NMSE / PSNR / SSIM)
 
@@ -201,22 +234,12 @@ python run_eval.py \
 | `--checkpoints` | (required) | One or more `NAME:PATH` pairs. Names: `unet`, `cvae`, `pkt_small`, `cgan` |
 | `--data-dir` | `fastMRI_breast_IDS_001_010` | Directory containing the HDF5 files |
 | `--undersampling` | `4x` | Spoke split preset: `4x` (72 acquired / 216 predicted) or `8x` (36/252) |
-| `--n-files` | 2 | Number of HDF5 files to use (set to `1` for the single provided file) |
+| `--n-files` | 2 | Number of HDF5 files to use (set to `1` for the single downloaded file) |
 | `--n-partitions` | 9 | Partition indices sampled per file (evenly spaced across 0–82) |
 | `--output-json` | None | Save per-method summary to this JSON path |
 | `--output-plot` | `figures/metrics_comparison.png` | Path for the bar-chart figure |
 
-**Expected printed table:**
-
-```
-Method          NMSE              PSNR              SSIM
---------------------------------------------------------------
-Zero-filled     0.XXXX±0.XXXX    XX.XX±X.XX        0.XXX±0.XXX
-U-Net           0.XXXX±0.XXXX    XX.XX±X.XX        0.XXX±0.XXX
-CVAE            0.XXXX±0.XXXX    XX.XX±X.XX        0.XXX±0.XXX
-PKT             0.XXXX±0.XXXX    XX.XX±X.XX        0.XXX±0.XXX
-cGAN            0.XXXX±0.XXXX    XX.XX±X.XX        0.XXX±0.XXX
-```
+The script prints a table of mean ± SD for each method (zero-filled baseline, U-Net, CVAE, PKT, cGAN) and saves the same summary to `--output-json`.
 
 Metrics follow the Gao et al. (2022) convention: both images are normalized by the 90th percentile of the reference before computing NMSE, PSNR, and SSIM.
 
@@ -367,3 +390,9 @@ pred, mus, log_vars = model(inp, tgt=None)
 
 **PKT — projection-domain preprocessing pipeline and transformer architecture:**
 > Gao, C., Shih, S.-F., Finn, J. P., & Zhong, X. (2022). A Projection-Based K-Space Transformer Network for Undersampled Radial MRI Reconstruction with Limited Training Subjects. In *Medical Image Computing and Computer-Assisted Intervention (MICCAI 2022)*, LNCS 13436, pp. 726–736. https://doi.org/10.1007/978-3-031-16446-0_69
+
+---
+
+## License
+
+Code is released under the [MIT License](LICENSE). The fastMRI Breast data are subject to the NYU fastMRI Data Sharing Agreement and are not covered by this license.

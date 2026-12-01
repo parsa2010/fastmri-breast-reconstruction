@@ -28,3 +28,6 @@ uncertainty_maps/
 
 # Projection cache written by dataset.py during training
 projection_cache/
+
+# Local assistant notes
+CLAUDE.md
