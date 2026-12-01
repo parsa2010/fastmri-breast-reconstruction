@@ -10,6 +10,10 @@ checkpoints/pkt_small_mse_kl/
 # 8x undersampling checkpoints (not part of this release)
 checkpoints/*_8x/
 
+# Intermediate checkpoints — only the epoch-75 release checkpoints are tracked
+checkpoints/*/epoch_*.pt
+!checkpoints/*/epoch_0075.pt
+
 # Raw data — download from fastmri.med.nyu.edu
 fastMRI_breast_IDS_001_010/
 fastMRI_breast_IDS_011_020.tar.gz
@@ -29,5 +33,9 @@ uncertainty_maps/
 # Projection cache written by dataset.py during training
 projection_cache/
 
-# Local assistant notes
+# Local notes and scratch notebooks
 CLAUDE.md
+.claude/
+*.ipynb
+.ipynb_checkpoints/
+

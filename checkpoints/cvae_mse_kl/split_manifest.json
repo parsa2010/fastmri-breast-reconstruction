@@ -1,0 +1,33 @@
+{
+  "experiment": "cvae_mse_kl",
+  "undersampling": "4x",
+  "created_at": "2026-04-28T21:46:30.220186+00:00",
+  "max_train_files": 10,
+  "max_val_files": 4,
+  "train_files": [
+    "fastMRI_breast_001_1.h5",
+    "fastMRI_breast_001_2.h5",
+    "fastMRI_breast_002_1.h5",
+    "fastMRI_breast_002_2.h5",
+    "fastMRI_breast_003_1.h5",
+    "fastMRI_breast_003_2.h5",
+    "fastMRI_breast_004_1.h5",
+    "fastMRI_breast_004_2.h5",
+    "fastMRI_breast_005_1.h5",
+    "fastMRI_breast_005_2.h5"
+  ],
+  "val_files": [
+    "fastMRI_breast_009_1.h5",
+    "fastMRI_breast_009_2.h5",
+    "fastMRI_breast_010_1.h5",
+    "fastMRI_breast_010_2.h5"
+  ],
+  "test_files": [
+    "fastMRI_breast_006_1.h5",
+    "fastMRI_breast_006_2.h5",
+    "fastMRI_breast_007_1.h5",
+    "fastMRI_breast_007_2.h5",
+    "fastMRI_breast_008_1.h5",
+    "fastMRI_breast_008_2.h5"
+  ]
+}

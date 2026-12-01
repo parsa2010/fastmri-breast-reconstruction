@@ -2,13 +2,45 @@
 
 Comparative study of discriminative vs. generative deep learning models for accelerated radial breast MRI reconstruction, operating in the projection (Radon) domain. Given 72 acquired golden-angle radial spokes (4× undersampling), each model predicts the remaining 216 spokes to complete a full 288-spoke acquisition.
 
-**Highlights**
+![Reconstructions and absolute-error maps on a held-out test slice](assets/comparison.png)
+*Held-out test patient 006, partition 40, 4× undersampling. Top: reconstructions with per-slice PSNR/SSIM. Bottom: absolute error vs. the fully sampled reference.*
+
+## Results
+
+4× undersampling, epoch-75 checkpoints, evaluated on 9 evenly spaced partitions of a held-out test patient (mean ± standard error).
+
+| Method | NMSE ↓ | PSNR (dB) ↑ | SSIM ↑ |
+|--------|--------|-------------|--------|
+| Zero-filled (72 spokes) | 0.534 ± 0.006 | 18.9 ± 0.5 | 0.505 ± 0.009 |
+| **U-Net** (discriminative) | **0.070 ± 0.009** | **30.1 ± 0.5** | **0.879 ± 0.012** |
+| cGAN (U-Net generator + adversarial loss) | 0.074 ± 0.009 | 29.7 ± 0.5 | 0.875 ± 0.012 |
+| CVAE (generative) | 0.107 ± 0.006 | 26.5 ± 0.4 | 0.867 ± 0.010 |
+| PKT transformer | 0.284 ± 0.005 | 21.6 ± 0.5 | 0.741 ± 0.006 |
+
+**Findings**
+
+- Every learned model clearly beats the zero-filled baseline. The U-Net improves PSNR by ~11 dB and cuts NMSE by ~87%.
+- At 4×, the discriminative U-Net is the strongest model. Adding an adversarial loss (cGAN) costs almost nothing in fidelity, and the CVAE trails by ~3.6 dB. That matches the study's hypothesis: when the problem is only moderately ill-posed, a well-tuned discriminative baseline is hard to beat.
+- The PKT transformer (~52M params) underperforms the much smaller convolutional models. With only 5 training patients, the likely explanation is that a large transformer is data-starved here. That is a hypothesis; this study did not test it.
+- **The CVAE's value is uncertainty, not peak PSNR.** Sampling its latent space gives a per-pixel σ map that tracks where the reconstruction is actually wrong, which could flag regions for radiologist review.
+
+![CVAE mean reconstruction, per-pixel uncertainty, and absolute error](assets/cvae_uncertainty.png)
+
+<img src="assets/calibration.png" alt="CVAE calibration: mean absolute error rises with predicted uncertainty" width="420" align="right">
+
+**Uncertainty calibration.** Across 60 slices from all 6 held-out test scans, the CVAE's predicted σ correlates with absolute error: mean per-slice Spearman ρ = 0.48 ± 0.12 and Pearson r = 0.70. When pixels are binned by predicted uncertainty, mean error rises steadily with predicted σ, from ~0.10 in the lowest bins to ~0.68 in the highest (right).
+
+**Evaluation protocol.** Splits are at the patient level, and both scans of a patient always land in the same split: train on patients 001–005, validate on 009–010, test on 006–008. The split is recorded in each checkpoint's `split_manifest.json`. Images are normalized by the 90th percentile of the reference before computing metrics, following Gao et al. (2022). This is a small-scale study, so read the numbers as a controlled comparison between architectures, not as state-of-the-art benchmarks.
+
+<br clear="right">
+
+## What's in this repo
 
 - Four models with a shared I/O interface: a projection-domain transformer (PKT, ~52M params), a 1D U-Net, a conditional VAE and a conditional GAN
-- Per-pixel uncertainty maps and calibration curves from the CVAE, for flagging regions that need radiologist review
-- Full NUFFT reconstruction pipeline with NMSE / PSNR / SSIM evaluation against zero-filled and iterative compressed-sensing baselines
+- Per-pixel uncertainty maps and calibration analysis from the CVAE
+- Full NUFFT reconstruction pipeline (SigPy) with NMSE / PSNR / SSIM evaluation against a zero-filled baseline
 - Cloud GPU training on [Modal](https://modal.com) with mixed precision, early stopping, resumable checkpoints and noise augmentation
-- Patient-level train/val splits, so both scans of a patient never straddle the split
+- Patient-level train/val/test splits with a saved manifest per experiment
 
 ## Quick Start
 
@@ -106,7 +138,7 @@ Files follow the naming convention `fastMRI_breast_{ID:03d}_{seg}.h5`, where `{I
 | `fastMRI_breast_004_2.h5` | 004 | 2 — post-contrast | |
 | `fastMRI_breast_005_1.h5` | 005 | 1 — pre-contrast | |
 | `fastMRI_breast_005_2.h5` | 005 | 2 — post-contrast | |
-| `fastMRI_breast_006_1.h5` | 006 | 1 — pre-contrast | **included** |
+| `fastMRI_breast_006_1.h5` | 006 | 1 — pre-contrast | held-out test scan used for the reported metrics |
 | `fastMRI_breast_006_2.h5` | 006 | 2 — post-contrast | |
 | `fastMRI_breast_007_1.h5` | 007 | 1 — pre-contrast | |
 | `fastMRI_breast_007_2.h5` | 007 | 2 — post-contrast | |
@@ -239,7 +271,7 @@ python run_eval.py \
 | `--output-json` | None | Save per-method summary to this JSON path |
 | `--output-plot` | `figures/metrics_comparison.png` | Path for the bar-chart figure |
 
-The script prints a table of mean ± SD for each method (zero-filled baseline, U-Net, CVAE, PKT, cGAN) and saves the same summary to `--output-json`.
+The script prints a table of mean ± standard error for each method (zero-filled baseline, U-Net, CVAE, PKT, cGAN) and saves the same summary to `--output-json`.
 
 Metrics follow the Gao et al. (2022) convention: both images are normalized by the 90th percentile of the reference before computing NMSE, PSNR, and SSIM.
 
